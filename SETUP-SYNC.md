@@ -10,33 +10,43 @@ You create the accounts yourself. Claude cannot create accounts or type password
 
 1. **Create the database.** Go to supabase.com and sign in (for example with GitHub).
    Create a new project on the free plan. Pick any name, such as `movementor`, and a region near you.
+   Keep **Data API** switched on if the form asks.
    Save the database password somewhere safe. The app does not need it.
 2. **Make the tables.** In the project, open **SQL Editor**, then **New query**.
-   Paste all of `supabase/schema.sql` and press **Run**.
-3. **Make a Google sign-in client.** Go to console.cloud.google.com and create a project.
-   1. Open **APIs & Services**, then **OAuth consent screen**.
-   2. Choose **External** and name the app MoveMentor.
-   3. Add yourself as a test user, or publish the app.
-   4. Open **Credentials**, then **Create credentials**, then **OAuth client ID**, then **Web application**.
-   5. Under **Authorised redirect URIs**, add `https://PROJECT_REF.supabase.co/auth/v1/callback`.
-      `PROJECT_REF` is the id in your Supabase project URL.
-   6. Copy the **Client ID** and **Client secret**.
-4. **Turn on Google in Supabase.** Open **Authentication**, then **Sign In / Providers**, then **Google**.
-   Switch it on and paste the Client ID and Client secret.
-5. **Allow the app's address.** Open **Authentication**, then **URL Configuration**.
+   Paste all of `supabase/schema.sql` and press **Run**. It should say "Success. No rows returned".
+3. **Copy the callback address.** Open **Authentication**, then **Sign In / Providers**, then **Google**.
+   Copy the **Callback URL**. It looks like `https://PROJECT_REF.supabase.co/auth/v1/callback`.
+   Leave this page open.
+4. **Make a Google sign-in client.** Go to console.cloud.google.com and create a project named MoveMentor.
+   Then search the top bar for **Google Auth Platform** and open it.
+   1. Press **Get started**. Name the app MoveMentor, pick your email, choose **External**, and finish.
+   2. **Audience:** press **Publish app**. Basic sign-in needs no Google review.
+      Or leave it in testing and add your own Gmail under **Test users**.
+   3. **Data Access:** press **Add or remove scopes**. Tick `openid`, `.../auth/userinfo.email` and
+      `.../auth/userinfo.profile`, then **Update** and **Save**.
+   4. **Clients:** press **Create client** and choose **Web application**.
+      - Under **Authorized JavaScript origins**, add `https://301210-cell.github.io` and `http://localhost:5174`.
+      - Under **Authorized redirect URIs**, add the Callback URL from step 3.
+   5. Press **Create**. Copy the **Client ID** and **Client secret** right away.
+      Google may not show the secret again, so download the JSON too.
+5. **Turn on Google in Supabase.** Back on the page from step 3, switch Google on.
+   Paste the Client ID and Client secret, then press **Save**.
+6. **Allow the app's address.** Open **Authentication**, then **URL Configuration**.
    - Set **Site URL** to `https://301210-cell.github.io/movementor/`.
    - Under **Redirect URLs**, add `https://301210-cell.github.io/movementor/` and `http://localhost:5174/`.
-6. **Send Claude two values.** Open **Project Settings**, then **API**, and copy:
-   - the **Project URL**
-   - the **anon public** key
+7. **Send Claude two values.** Press **Connect** at the top of the project, or open
+   **Project Settings**, then **API Keys**. Copy:
+   - the **Project URL** (`https://PROJECT_REF.supabase.co`)
+   - the **Publishable key** (`sb_publishable_...`). An older project may show an **anon public** key instead. That works too.
 
-   Both are public by design: the row-level security from step 2 protects your data. Never share the
-   **service_role** key.
+   Both are public by design: the row-level security from step 2 protects your data.
+   Never share the **Secret key** (`sb_secret_...`), the **service_role** key, the Google Client secret,
+   or the database password.
    Claude puts the two values in `.env.production.local`, which git does not track, then rebuilds and redeploys:
 
    ```
    VITE_SUPABASE_URL=https://PROJECT_REF.supabase.co
-   VITE_SUPABASE_ANON_KEY=eyJ...
+   VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
    ```
 
 After the redeploy, **Profile** shows **Sign in with Google**. Your games, ratings, Mistake Cards,

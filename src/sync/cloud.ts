@@ -1,8 +1,9 @@
 // Google sign-in and sync through Supabase (App Map section 14). Offline first: the app always
 // saves on this device; when you are signed in and online, it merges with the online copy
-// (src/sync/merge.ts) and uploads. Switched off until VITE_SUPABASE_URL and
-// VITE_SUPABASE_ANON_KEY are set at build time (see SETUP-SYNC.md). The anon key is public by
-// design: row-level security lets each person read and write only their own row.
+// (src/sync/merge.ts) and uploads. Switched off until VITE_SUPABASE_URL and a public key
+// (VITE_SUPABASE_PUBLISHABLE_KEY, sb_publishable_..., or the legacy VITE_SUPABASE_ANON_KEY) are set
+// at build time (see SETUP-SYNC.md). That key is public by design: row-level security lets each
+// person read and write only their own row.
 import { useSyncExternalStore } from 'react';
 import type { Session, SupabaseClient } from '@supabase/supabase-js';
 import { getProgress, onProgressChange, replaceProgress, withDefaults, type Progress } from '../store/progress';
@@ -10,7 +11,7 @@ import { forUpload, mergeProgress } from './merge';
 import { dayCounts, dayKey, streakOf } from '../habit/habit';
 
 const URL_ = import.meta.env.VITE_SUPABASE_URL as string | undefined;
-const KEY_ = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
+const KEY_ = (import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || import.meta.env.VITE_SUPABASE_ANON_KEY) as string | undefined;
 export const syncConfigured = !!(URL_ && KEY_);
 
 /** Upload a few seconds after the last change, so a burst of moves is one upload. */

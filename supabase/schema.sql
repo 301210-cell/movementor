@@ -30,3 +30,9 @@ alter table public.push_subs enable row level security;
 drop policy if exists "own push subs" on public.push_subs;
 create policy "own push subs" on public.push_subs
   for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+
+-- Table access for signed-in people (newer projects may not expose new tables automatically).
+-- Row-level security above still limits each person to their own rows. Signed-out visitors get nothing.
+grant select, insert, update, delete on public.progress, public.push_subs to authenticated;
+grant select, insert, update, delete on public.progress, public.push_subs to service_role;
+revoke all on public.progress, public.push_subs from anon;

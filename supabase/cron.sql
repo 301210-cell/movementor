@@ -1,4 +1,4 @@
--- Runs the reminder function every 15 minutes. Run AFTER deploying the function (SETUP-SYNC.md step 6).
+-- Runs the reminder function every 15 minutes. Run AFTER deploying the function (SETUP-SYNC.md, Part B step 4).
 -- Replace PROJECT_REF with your project's reference id and CRON_SECRET with the secret you set.
 create extension if not exists pg_cron;
 create extension if not exists pg_net;
