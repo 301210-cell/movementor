@@ -10,7 +10,7 @@ import { colorName, legalDests } from '../chess/game';
 import { sounds } from '../chess/sounds';
 import { go } from '../router';
 import {
-  getProgress, recordPracticePuzzle, recordRatedPuzzle, recordRush, setDailyPuzzle, updateDaily, useProgress,
+  getProgress, recordPracticePuzzle, recordRatedPuzzle, recordRush, setDailyPuzzle, todayLog, updateDaily, useProgress,
 } from '../store/progress';
 import { findPuzzle, loadIndex, pickPuzzle, seeded, type Puzzle, type PuzzleIndex } from '../puzzles/data';
 import {
@@ -21,6 +21,7 @@ import { useSolver, type SolverOptions } from '../puzzles/useSolver';
 import { LEAK_INFO, isTag, leaks, weakPuzzleThemes } from '../weak/skills';
 import { TAG_NAME } from '../weak/words';
 import { isDue } from '../weak/memory';
+import { PLAN_PUZZLES } from '../habit/habit';
 
 const fmtClock = (s: number) => `${Math.floor(s / 60)}:${String(Math.max(0, Math.floor(s % 60))).padStart(2, '0')}`;
 const LOAD_ERROR = 'The puzzles could not be loaded. Connect to the internet once so the app can save them for offline use.';
@@ -224,7 +225,8 @@ function useElapsed(running: boolean, resetKey: unknown) {
 
 // ---------------------------------------------------------------- rated
 
-export function PuzzleRated() {
+/** Rated puzzles. In today's plan (plan=true) half the puzzles train weak spots and a counter shows the goal. */
+export function PuzzleRated({ plan = false }: { plan?: boolean }) {
   const [puzzle, setPuzzle] = useState<Puzzle | null>(null);
   const [error, setError] = useState('');
   const [change, setChange] = useState<{ before: number; after: number } | null>(null);
@@ -236,7 +238,7 @@ export function PuzzleRated() {
     const pz = p.puzzles;
     setChange(null);
     // About 1 in 3 rated puzzles trains one of your weak spots (App Map section 9: "the puzzle mix").
-    const weak = Math.random() < 0.33 ? weakPuzzleThemes(leaks(p.weak.events, p.weak.habits, Date.now())) : [];
+    const weak = Math.random() < (plan ? 0.5 : 0.33) ? weakPuzzleThemes(leaks(p.weak.events, p.weak.habits, Date.now())) : [];
     pickPuzzle({ target: pz.rating.r, spread: 75, seen: new Set(pz.seen), themes: weak })
       .then((p) => live && (p ? setPuzzle(p) : setError(LOAD_ERROR)))
       .catch(() => live && setError(LOAD_ERROR));
@@ -256,8 +258,11 @@ export function PuzzleRated() {
   const s = useSolver(puzzle, opts);
   const secs = useElapsed(s.phase === 'turn' || s.phase === 'reply', puzzle);
   const target = puzzle ? targetSeconds(puzzle) : 30;
-  const rating = useProgress().puzzles.rating.r;
+  const prog = useProgress();
+  const rating = prog.puzzles.rating.r;
   const diff = change ? Math.round(change.after) - Math.round(change.before) : 0;
+  const day = todayLog(prog);
+  const goal = day.plan?.puzzles ?? PLAN_PUZZLES;
 
   return (
     <PuzzleScreen
@@ -270,6 +275,7 @@ export function PuzzleRated() {
         <div className="puzzle-rating">
           <span className="pc-big">{Math.round(rating)}</span>
           {change && <span className={diff >= 0 ? 'up' : 'down'}>{diff >= 0 ? '+' : ''}{diff}</span>}
+          {plan && <span className={`plan-count ${day.puzzles >= goal ? 'done' : ''}`}>{day.puzzles >= goal ? '✓ plan done' : `${day.puzzles} of ${goal} today`}</span>}
         </div>
       }
     >

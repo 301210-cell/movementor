@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Chess, type PieceSymbol, type Square } from 'chess.js';
 import { Board } from './Board';
-import { Avatar, MoveList, Modal, PlayerBar, PromotionPicker } from './GameParts';
+import { Avatar, MoveList, MoveStrip, Modal, PlayerBar, PromotionPicker } from './GameParts';
 import { Icon } from './Icons';
 import {
   START_FEN, buildPgn, colorName, legalDests, materialInfo, needsPromotion, positionResult, resultString, toPly,
@@ -17,7 +17,7 @@ import { isUnlocked, getProgress, recordGame, useProgress } from '../store/progr
 import { pauseWeakWork, runWeakPass } from '../weak/queue';
 import { HELP_LEVELS, levelForRating, type HelpLevel } from '../coach/judge';
 import { useCoach } from '../coach/useCoach';
-import { CoachBubble } from '../coach/Remy';
+import { CoachBubble, Remy } from '../coach/Remy';
 import { isProvisional } from '../store/glicko2';
 import { go } from '../router';
 
@@ -65,6 +65,8 @@ export function GameScreen({ mode, bot, userColor, onRematch, startFen = START_F
   );
   const [orientation, setOrientation] = useState<'white' | 'black'>(colorName(userColor));
   const [confirm, setConfirm] = useState<null | 'resign' | 'draw'>(null);
+  // Phone: the "more" sheet (flip, draw, resign, leave).
+  const [sheet, setSheet] = useState(false);
   const [ending, setEnding] = useState<{ before?: number; after?: number; unlocked?: Bot; gameId?: string }>({});
   const finished = useRef(false);
   // Blunder Guard "Try again" uses: the PGN only keeps the final moves, so the review notes them.
@@ -304,6 +306,8 @@ export function GameScreen({ mode, bot, userColor, onRematch, startFen = START_F
     }
     return { name: c === 'w' ? 'White' : 'Black', rating: undefined, avatar: <Avatar label={c === 'w' ? 'W' : 'B'} />, thinking: false };
   };
+  const lastChat = chat[chat.length - 1];
+  const botSay = lastChat?.who === 'bot' ? lastChat.text : undefined;
   const bar = (c: Color) => {
     const pl = playerFor(c);
     const adv = c === 'w' ? material.balance : -material.balance;
@@ -317,6 +321,7 @@ export function GameScreen({ mode, bot, userColor, onRematch, startFen = START_F
         advantage={adv}
         toMove={!result && chess.turn() === c && !viewing}
         thinking={pl.thinking}
+        say={mode === 'bot' && c !== userColor ? botSay : undefined}
       />
     );
   };
@@ -325,7 +330,7 @@ export function GameScreen({ mode, bot, userColor, onRematch, startFen = START_F
   const status = result
     ? `${result.winner === null ? 'Draw' : result.winner === 'w' ? 'White wins' : 'Black wins'} ${REASON_TEXT[result.reason]}`
     : coach.guard
-      ? 'Remy paused the game: try again, or keep your move'
+      ? 'Remy paused the game'
       : viewing
       ? 'Looking back: press ▶▶ to return to the game'
       : mode === 'bot'
@@ -344,7 +349,7 @@ export function GameScreen({ mode, bot, userColor, onRematch, startFen = START_F
   const nb = bot ? nextBot(bot) : undefined;
 
   return (
-    <div className="game">
+    <div className="game play-screen">
       <div className="board-col">
         {bar(topColor)}
         <div className="board-wrap">
@@ -380,7 +385,53 @@ export function GameScreen({ mode, bot, userColor, onRematch, startFen = START_F
           )}
         </div>
         {bar(bottomColor)}
+
+        {/* Phones: moves in one line and Remy right under the board, so nothing needs scrolling. */}
+        <div className="play-under only-phone">
+          <MoveStrip plies={plies} shown={shown} onSelect={step} />
+          <div className={`coach-strip ${result ? 'over' : ''} ${coach.guard && !result ? 'guard' : ''}`}>
+            {coach.enabled && <Remy mood={coach.line?.mood ?? 'happy'} size={34} />}
+            <div className="cs-body" aria-live="polite">
+              <div className="cs-status">{status}</div>
+              {coach.enabled && coach.line?.text && <div className="cs-text">{coach.line.text}</div>}
+            </div>
+          </div>
+        </div>
       </div>
+
+      <nav className="play-toolbar only-phone" aria-label="Game controls">
+        {coach.guard && !result ? (
+          <>
+            <button className="tb tb-wide tb-primary" onClick={() => { takebacks.current++; coach.tryAgain(); }}>
+              <Icon.retry /><span>Try again{Number.isFinite(coach.retriesLeft) ? ` (${coach.retriesLeft})` : ''}</span>
+            </button>
+            <button className="tb tb-wide" onClick={coach.keepMove}><Icon.check /><span>Keep my move</span></button>
+          </>
+        ) : (
+          <>
+            {result && ending.gameId && plies.length > 0 && (
+              <button className="tb tb-gold" onClick={() => go(`/review/${ending.gameId}`)}><Icon.review /><span>Review</span></button>
+            )}
+            {result && <button className="tb" onClick={onRematch}><Icon.retry /><span>{mode === 'bot' ? 'Rematch' : 'New game'}</span></button>}
+            {!result && coach.enabled && coach.help.hints > 0 && (
+              <button className="tb" onClick={() => void coach.hint()} disabled={!canHint}>
+                <Icon.bulb /><span>Hint{Number.isFinite(coach.hintsLeft) ? ` ${coach.hintsLeft}` : ''}</span>
+              </button>
+            )}
+            {!result && coach.enabled && coach.help.threats === 'request' && (
+              <button className={`tb ${coach.threatsOn ? 'tb-on' : ''}`} onClick={coach.toggleThreats} aria-pressed={coach.threatsOn}>
+                <Icon.eye /><span>Threats</span>
+              </button>
+            )}
+            {!result && mode === 'friend' && (
+              <button className="tb" onClick={undo} disabled={plies.length === 0}><Icon.undo /><span>Undo</span></button>
+            )}
+            <button className="tb" onClick={() => step(shown - 1)} disabled={shown === 0} aria-label="Previous move"><Icon.prev /><span>Back</span></button>
+            <button className="tb" onClick={() => step(viewing ? live : shown + 1)} disabled={!viewing} aria-label="Next move"><Icon.next /><span>{viewing ? 'Forward' : 'Live'}</span></button>
+            <button className="tb" onClick={() => setSheet(true)} aria-label="More"><Icon.more /><span>More</span></button>
+          </>
+        )}
+      </nav>
 
       <aside className={`side-panel ${coach.enabled ? 'has-coach' : ''}`}>
         {mode === 'bot' && bot ? (
@@ -472,6 +523,25 @@ export function GameScreen({ mode, bot, userColor, onRematch, startFen = START_F
           )}
         </div>
       </aside>
+
+      {sheet && (
+        <Modal className="sheet" onClose={() => setSheet(false)}>
+          <div className="sheet-list">
+            <button onClick={() => { setSheet(false); setOrientation((o) => (o === 'white' ? 'black' : 'white')); }}><Icon.flip /> Flip board</button>
+            {!result && (
+              <button onClick={() => { setSheet(false); setConfirm('draw'); }} disabled={mode === 'bot' && chess.turn() !== userColor}>
+                <Icon.handshake /> Offer a draw
+              </button>
+            )}
+            {!result && <button onClick={() => { setSheet(false); setConfirm('resign'); }}><Icon.flag /> Resign</button>}
+            {result && <button onClick={() => { setSheet(false); setShowEnd(true); }}><Icon.check /> Game result</button>}
+            <button onClick={() => go(practice ? '/learn' : mode === 'bot' ? '/play' : '/')}>
+              <Icon.close /> {result ? 'Leave' : 'Leave (this game is not saved)'}
+            </button>
+          </div>
+          <button className="btn btn-ghost sheet-cancel" onClick={() => setSheet(false)}>Cancel</button>
+        </Modal>
+      )}
 
       {confirm && (
         <Modal onClose={() => setConfirm(null)}>

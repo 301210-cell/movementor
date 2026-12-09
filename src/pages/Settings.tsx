@@ -4,6 +4,8 @@ import { Modal } from '../components/GameParts';
 import { resetProgress, setSetting, useProgress, type Settings as S } from '../store/progress';
 import { HELP_LEVELS, levelForRating } from '../coach/judge';
 import { speak, voiceAvailable } from '../coach/voice';
+import { AccountCard } from '../sync/AccountCard';
+import { ReminderCard } from '../sync/ReminderCard';
 
 type BoolKey = { [K in keyof S]: S[K] extends boolean ? K : never }[keyof S];
 
@@ -79,9 +81,11 @@ export function Settings() {
           </select>
         </div>
       </div>
+      <ReminderCard />
+      <AccountCard />
       <div className="card">
         <h2>Progress</h2>
-        <p className="muted">Saved on this device. Syncing between devices with Google sign-in comes in Phase 6.</p>
+        <p className="muted">Always saved on this device first, so the app works offline. Signed in, it also syncs online.</p>
         <button className="btn btn-danger" onClick={() => setConfirm(true)}>Reset all progress</button>
       </div>
       {confirm && (

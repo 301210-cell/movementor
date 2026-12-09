@@ -1,5 +1,5 @@
-// Saved progress: rating, bot results, games and settings. Stored on this device for now;
-// Phase 6 syncs the same data to the online database after Google sign-in.
+// Saved progress: rating, bot results, games and settings. Stored on this device first (it works
+// offline); after Google sign-in, src/sync copies it to the online database and merges devices.
 import { useSyncExternalStore } from 'react';
 import type { Color, GameResult } from '../chess/game';
 import { BOTS, type Bot } from '../bots/roster';
@@ -9,6 +9,8 @@ import { PUZZLE_START, ratePuzzle, type RushMode } from '../puzzles/logic';
 import { answer, madeAgain, makeCard, sameMistake, trimCards, type MistakeCard, type NewCard } from '../weak/memory';
 import { LEAK_INFO, fixedThemes, isTag, tagsOfPuzzle, type LeakKey, type SkillEvent } from '../weak/skills';
 import type { GameHabits } from '../weak/habits';
+import { XP, dayKey, emptyDay, levelOf, planDone, settleFreezes, totalXp, type DayLog, type DayPlan } from '../habit/habit';
+import { newBadges } from '../habit/badges';
 
 export interface Settings {
   sound: boolean;
@@ -24,6 +26,12 @@ export interface Settings {
   helpLevel: 'auto' | 0 | 1 | 2 | 3 | 4;
   /** Game Review arrows: Remy's threat arrows, the engine's best move, both, or none. */
   reviewArrows: 'coach' | 'best' | 'both' | 'off';
+  /** Daily reminder (App Map section 14). */
+  remindOn: boolean;
+  /** Reminder time, HH:MM local. */
+  remindAt: string;
+  /** Evening warning when the streak is about to end. */
+  streakWarn: boolean;
 }
 
 /** A mistake the coach saw. Kept for the weak-spot engine (Phase 5). */
@@ -103,6 +111,20 @@ export interface WeakState {
   badges: Record<string, number>;
 }
 
+/** Something to show once: a badge, a new level, the finished plan. Kept on this device only. */
+export type Notice = { kind: 'badge'; id: string } | { kind: 'level'; level: number } | { kind: 'plan' };
+
+/** Streak, XP, badges and the daily plan (App Map sections 6 and 13). */
+export interface HabitState {
+  /** One record per local date. Kept in full: XP is their sum. */
+  days: Record<string, DayLog>;
+  /** Badges earned, with the time. */
+  badges: Record<string, number>;
+  /** Puzzles solved outside rated mode (for Puzzle Hunter). */
+  solvedPractice: number;
+  notices: Notice[];
+}
+
 export interface BotRecord {
   w: number;
   l: number;
@@ -125,6 +147,9 @@ export interface Progress {
   mistakes: MistakeRecord[];
   puzzles: PuzzleProgress;
   weak: WeakState;
+  habit: HabitState;
+  /** When settings last changed (sync keeps the newest settings). */
+  settingsT?: number;
 }
 
 const KEY = 'movementor.progress.v1';
@@ -150,6 +175,9 @@ const fresh = (): Progress => ({
     voiceRate: 1,
     helpLevel: 'auto',
     reviewArrows: 'both',
+    remindOn: false,
+    remindAt: '18:00',
+    streakWarn: false,
   },
   lessons: {},
   onboarded: false,
@@ -157,7 +185,10 @@ const fresh = (): Progress => ({
   mistakes: [],
   puzzles: freshPuzzles(),
   weak: freshWeak(),
+  habit: freshHabit(),
 });
+
+const freshHabit = (): HabitState => ({ days: {}, badges: {}, solvedPractice: 0, notices: [] });
 
 const freshWeak = (): WeakState => ({ cards: [], events: [], habits: [], processed: [], guardDone: [], lessons: {}, pendingLesson: null, badges: {} });
 
@@ -173,13 +204,24 @@ const freshPuzzles = (): PuzzleProgress => ({
   themes: {},
 });
 
+/** Fills in anything an older saved copy does not have yet (also used for the online copy). */
+export function withDefaults(p: Progress): Progress {
+  const f = fresh();
+  return {
+    ...f,
+    ...p,
+    settings: { ...f.settings, ...p.settings },
+    puzzles: { ...f.puzzles, ...p.puzzles },
+    weak: { ...f.weak, ...p.weak },
+    habit: { ...f.habit, ...p.habit },
+  };
+}
+
 function load(): Progress {
   try {
     const raw = localStorage.getItem(KEY);
     if (!raw) return fresh();
-    const p = JSON.parse(raw) as Progress;
-    const f = fresh();
-    return { ...f, ...p, settings: { ...f.settings, ...p.settings }, puzzles: { ...f.puzzles, ...p.puzzles }, weak: { ...f.weak, ...p.weak } };
+    return withDefaults(JSON.parse(raw) as Progress);
   } catch {
     return fresh();
   }
@@ -187,8 +229,15 @@ function load(): Progress {
 
 let state: Progress = typeof localStorage === 'undefined' ? fresh() : load();
 const listeners = new Set<() => void>();
+const changeHooks = new Set<(p: Progress) => void>();
 
-function commit(next: Progress) {
+/** Runs after every saved change (the sync layer uses it to upload). Returns an unsubscribe. */
+export function onProgressChange(fn: (p: Progress) => void) {
+  changeHooks.add(fn);
+  return () => void changeHooks.delete(fn);
+}
+
+function commit(next: Progress, quiet = false) {
   state = next;
   try {
     localStorage.setItem(KEY, JSON.stringify(state));
@@ -196,6 +245,12 @@ function commit(next: Progress) {
     /* storage full or blocked: keep in memory */
   }
   listeners.forEach((l) => l());
+  if (!quiet) changeHooks.forEach((h) => h(state));
+}
+
+/** Replaces the saved progress with a merged copy from the sync layer (no upload echo). */
+export function replaceProgress(next: Progress) {
+  commit(next, true);
 }
 
 export function useProgress(): Progress {
@@ -211,7 +266,7 @@ export function useProgress(): Progress {
 export const getProgress = () => state;
 
 export function setSetting<K extends keyof Settings>(key: K, value: Settings[K]) {
-  commit({ ...state, settings: { ...state.settings, [key]: value } });
+  commit({ ...state, settings: { ...state.settings, [key]: value }, settingsT: Date.now() });
 }
 
 export function resetProgress() {
@@ -223,9 +278,11 @@ export function finishOnboarding(knowsRules: boolean, coachVoice: boolean) {
   commit({ ...state, onboarded: true, knowsRules, settings: { ...state.settings, coachVoice } });
 }
 
-export function completeLesson(id: string) {
-  if (state.lessons[id]) return;
-  commit({ ...state, lessons: { ...state.lessons, [id]: { date: new Date().toISOString() } } });
+/** A lesson was finished (first time or a replay): it counts for today's plan and gives XP. */
+export function completeLesson(id: string, mini = false) {
+  const first = !state.lessons[id];
+  const lessons = first ? { ...state.lessons, [id]: { date: new Date().toISOString() } } : state.lessons;
+  commit(act({ ...state, lessons }, { lessons: 1 }, mini ? XP.mini : first ? XP.lesson : XP.lessonAgain));
 }
 
 const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
@@ -279,7 +336,8 @@ export function recordGame(game: Omit<SavedGame, 'id' | 'date' | 'ratingBefore' 
     ratingAfter,
   };
   next.games = [saved, ...state.games].slice(0, 200);
-  commit(next);
+  const won = game.result.winner === game.userColor;
+  commit(game.mode === 'friend' ? act(next, {}, XP.friendGame) : act(next, { games: 1 }, XP.game + (won ? XP.gameWin : 0)));
   return { id: saved.id, ratingBefore, ratingAfter };
 }
 
@@ -326,7 +384,7 @@ export function recordRatedPuzzle(puzzle: { id: string; rating: number; themes: 
   const before = pz.rating.r;
   const rating = ratePuzzle(pz.rating, puzzle.rating, solved);
   const next = puzzleSeen(pz, puzzle.id, solved, puzzle.themes);
-  commit({
+  commit(act({
     ...state,
     weak: withPuzzleEvents(state.weak, puzzle.themes, solved),
     puzzles: {
@@ -336,13 +394,14 @@ export function recordRatedPuzzle(puzzle: { id: string; rating: number; themes: 
       solved: pz.solved + (solved ? 1 : 0),
       failed: pz.failed + (solved ? 0 : 1),
     },
-  });
+  }, { puzzles: 1 }, solved ? XP.puzzleSolved : XP.puzzleFailed));
   return { before, after: rating.r };
 }
 
 /** A puzzle finished outside rated mode (Daily, Rush, Custom): no rating change. */
 export function recordPracticePuzzle(puzzle: { id: string; themes: readonly string[] }, solved: boolean) {
-  commit({ ...state, weak: withPuzzleEvents(state.weak, puzzle.themes, solved), puzzles: puzzleSeen(state.puzzles, puzzle.id, solved, puzzle.themes) });
+  const next = { ...state, weak: withPuzzleEvents(state.weak, puzzle.themes, solved), puzzles: puzzleSeen(state.puzzles, puzzle.id, solved, puzzle.themes) };
+  commit(act(next, { puzzles: 1 }, solved ? XP.puzzleSolved : XP.puzzleFailed, solved ? 1 : 0));
 }
 
 /** Fixes today's Daily Puzzle so it stays the same all day. */
@@ -354,7 +413,9 @@ export function setDailyPuzzle(date: string, id: string, rating: number, hearts:
 export function updateDaily(date: string, patch: { result?: 'solved' | 'failed'; hearts?: number }) {
   const d = state.puzzles.daily[date];
   if (!d) return;
-  commit({ ...state, puzzles: { ...state.puzzles, daily: { ...state.puzzles.daily, [date]: { ...d, ...patch } } } });
+  const next = { ...state, puzzles: { ...state.puzzles, daily: { ...state.puzzles.daily, [date]: { ...d, ...patch } } } };
+  // The Daily Puzzle's bonus XP, once (the puzzle itself counts through recordPracticePuzzle).
+  commit(patch.result === 'solved' && !d.result ? act(next, {}, XP.dailySolved) : next);
 }
 
 /** Records a Puzzle Rush score; returns true for a new best. */
@@ -463,7 +524,7 @@ export function answerCard(id: string, ok: boolean, due: boolean): string[] {
       fresh.push(t);
     }
   }
-  commit({ ...state, weak: { ...w, cards, events, badges } });
+  commit(act({ ...state, weak: { ...w, cards, events, badges } }, due ? { cards: 1 } : {}, ok ? XP.cardRight : XP.cardWrong));
   return fresh;
 }
 
@@ -479,3 +540,83 @@ export function removeCard(id: string) {
 
 export const isLeakKey = (k: string): k is LeakKey => k in LEAK_INFO;
 export { isTag };
+
+// ---------------------------------------------------------------- habits (Phase 6)
+
+type Counts = Partial<Record<'ms' | 'puzzles' | 'cards' | 'lessons' | 'games' | 'reviews', number>>;
+
+/**
+ * Adds today's activity and XP, gives the plan-done bonus once, settles streak freezes, and saves
+ * new levels and badges as notices. Every habit change goes through here.
+ */
+function act(next: Progress, counts: Counts, xp: number, solvedPractice = 0): Progress {
+  const key = dayKey();
+  const h = next.habit;
+  let days = settleFreezes(h.days, key);
+  const day: DayLog = { ...(days[key] ?? emptyDay()) };
+  for (const [k, v] of Object.entries(counts) as [keyof Counts, number][]) day[k] += v;
+  day.xp += xp;
+  const notices = [...h.notices];
+  if (day.plan && !day.planBonus && planDone(day)) {
+    day.planBonus = true;
+    day.xp += XP.planDone;
+    notices.push({ kind: 'plan' });
+  }
+  const before = levelOf(totalXp(h.days)).level;
+  days = { ...days, [key]: day };
+  const after = levelOf(totalXp(days)).level;
+  if (after > before) notices.push({ kind: 'level', level: after });
+  let out: Progress = { ...next, habit: { ...h, days, notices, solvedPractice: h.solvedPractice + solvedPractice } };
+  const earned = newBadges(out);
+  if (earned.length) {
+    const t = Date.now();
+    out = {
+      ...out,
+      habit: {
+        ...out.habit,
+        badges: { ...out.habit.badges, ...Object.fromEntries(earned.map((id) => [id, t])) },
+        notices: [...out.habit.notices, ...earned.map((id) => ({ kind: 'badge' as const, id }))].slice(-10),
+      },
+    };
+  }
+  return out;
+}
+
+/** Today's record (empty if nothing happened yet). */
+export const todayLog = (p: Progress): DayLog => p.habit.days[dayKey()] ?? emptyDay();
+
+/** Fixes today's plan the first time it is shown. */
+export function setTodayPlan(plan: DayPlan) {
+  const key = dayKey();
+  if (state.habit.days[key]?.plan) return;
+  const days = settleFreezes(state.habit.days, key);
+  commit({ ...state, habit: { ...state.habit, days: { ...days, [key]: { ...(days[key] ?? emptyDay()), plan } } } });
+}
+
+/** Active training time from the activity timer. */
+export function addTrainingMs(ms: number) {
+  if (ms > 0) commit(act(state, { ms: Math.round(ms) }, 0));
+}
+
+const reviewedToday = new Set<string>();
+/** A Game Review was looked at (counted once per game per day). */
+export function noteReview(gameId: string) {
+  const k = `${dayKey()}|${gameId}`;
+  if (reviewedToday.has(k)) return;
+  reviewedToday.add(k);
+  commit(act(state, { reviews: 1 }, XP.review));
+}
+
+/** Streak freezes and new badges that depend only on the date (run at start-up). */
+export function settleHabits() {
+  const days = settleFreezes(state.habit.days, dayKey());
+  const earned = newBadges(state);
+  if (days === state.habit.days && !earned.length) return;
+  commit(act({ ...state, habit: { ...state.habit, days } }, {}, 0));
+}
+
+/** Removes the oldest notice once it has been shown. */
+export function takeNotice() {
+  if (!state.habit.notices.length) return;
+  commit({ ...state, habit: { ...state.habit, notices: state.habit.notices.slice(1) } }, true);
+}

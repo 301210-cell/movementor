@@ -12,9 +12,9 @@ import { InstallCard } from '../components/InstallCard';
 import { DAILY_HEARTS, today } from '../puzzles/logic';
 import { isDue } from '../weak/memory';
 import { LEAK_INFO, weeklyReport } from '../weak/skills';
+import { TodayPlan } from '../components/TodayPlan';
 
 const COMING = [
-  ['Streaks & sync', 'Google sign-in, streaks, XP, badges and phone reminders.', 6],
   ['Full bot ladder', 'Human-like bots up to 1500, the opening trainer, endgame practice and Stage 1-4 lessons.', 7],
   ['Polish', 'Bot strength testing, more sounds and animations, phone testing.', 8],
 ] as const;
@@ -43,6 +43,7 @@ export function Home() {
           <Wordmark />
           <span className="row home-icons">
             <button className="icon-btn phone-only" onClick={() => go('/stats')} aria-label="Stats"><Icon.stats /></button>
+            <button className="icon-btn phone-only" onClick={() => go('/profile')} aria-label="Profile"><Icon.user /></button>
             <button className="icon-btn phone-only" onClick={() => go('/settings')} aria-label="Settings"><Icon.settings /></button>
           </span>
         </div>
@@ -51,6 +52,7 @@ export function Home() {
       <InstallCard dismissible />
 
       <div className="home-grid">
+        <TodayPlan />
         {lesson && (
           <section className="card card-learn card-wide clickable" onClick={() => go(`/learn/${lesson.id}`)}>
             <Remy mood="happy" size={64} />

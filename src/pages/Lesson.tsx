@@ -53,7 +53,7 @@ function LessonPlayer({ lesson }: { lesson: Lesson }) {
   const next = () => {
     if (index + 1 < lesson.steps.length) setIndex(index + 1);
     else {
-      completeLesson(lesson.id);
+      completeLesson(lesson.id, isMini(lesson));
       // A finished mini-lesson counts as Remy's advice for every leak it covers.
       for (const [key, info] of Object.entries(LEAK_INFO)) if (info.lesson === lesson.id) lessonShown(key as LeakKey);
       setFinished(true);

@@ -11,9 +11,13 @@ import { ReviewList, ReviewPage } from './pages/Review';
 import { PuzzleCustom, PuzzleDaily, PuzzleRated, PuzzleRush, PuzzleTheme, PuzzlesHub } from './pages/Puzzles';
 import { MemoryReview, MistakeMemory } from './pages/Memory';
 import { Stats } from './pages/Stats';
+import { Profile } from './pages/Profile';
 import { useEffect } from 'react';
-import { useProgress } from './store/progress';
+import { settleHabits, useProgress } from './store/progress';
 import { runWeakPass } from './weak/queue';
+import { startActivityTimer } from './habit/timer';
+import { Notices } from './components/Notices';
+import { initSync } from './sync/cloud';
 
 export function App() {
   const { path, query } = useRoute();
@@ -24,6 +28,12 @@ export function App() {
   useEffect(() => {
     const t = setTimeout(() => void runWeakPass(3), 6000);
     return () => clearTimeout(t);
+  }, []);
+  // Phase 6: streak freezes for missed days, the training-time counter, and sign-in/sync.
+  useEffect(() => {
+    settleHabits();
+    void initSync();
+    return startActivityTimer();
   }, []);
 
   // First launch: meet Remy before anything else (Settings stays reachable).
@@ -38,7 +48,7 @@ export function App() {
   else if (section === 'learn') page = <Learn />;
   else if (section === 'review' && sub) page = <ReviewPage key={sub} id={sub} />;
   else if (section === 'review') page = <ReviewList />;
-  else if (section === 'puzzles' && sub === 'rated') page = <PuzzleRated />;
+  else if (section === 'puzzles' && sub === 'rated') page = <PuzzleRated key={query.get('plan') ?? ''} plan={query.get('plan') === '1'} />;
   else if (section === 'puzzles' && sub === 'daily') page = <PuzzleDaily />;
   else if (section === 'puzzles' && sub === 'rush') page = <PuzzleRush key={`${id}-${query.get('again') ?? ''}`} mode={id} />;
   else if (section === 'puzzles' && sub === 'custom') page = <PuzzleCustom query={query} />;
@@ -48,10 +58,14 @@ export function App() {
   else if (section === 'puzzles') page = <PuzzlesHub />;
   else if (section === 'settings') page = <Settings />;
   else if (section === 'stats') page = <Stats />;
+  else if (section === 'profile') page = <Profile />;
   else page = <Home />;
+  // During a game the phone's bottom menu steps aside so the board and Remy get the room.
+  const inGame = section === 'play' && (sub === 'bot' || sub === 'friend' || sub === 'starter');
   return (
-    <div className="app">
+    <div className={`app ${inGame ? 'in-game' : ''}`}>
       <Sidebar active={section} />
+      <Notices />
       <main className="main">{page}</main>
     </div>
   );

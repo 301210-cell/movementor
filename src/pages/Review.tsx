@@ -14,7 +14,7 @@ import { BOTS, type Bot } from '../bots/roster';
 import { colorName, legalDests, materialInfo, REASON_TEXT, type Color, type PlyRecord } from '../chess/game';
 import { sounds } from '../chess/sounds';
 import { go } from '../router';
-import { setSetting, useProgress, type SavedGame, type Settings } from '../store/progress';
+import { noteReview, setSetting, useProgress, type SavedGame, type Settings } from '../store/progress';
 import { reviewFor } from '../weak/queue';
 import {
   isError, LABELS, LABEL_INFO, parseGame, sanOf, winPercent,
@@ -164,6 +164,10 @@ function ReviewScreen({ game, settings }: { game: SavedGame; settings: Settings 
     };
   }, [review, n, game]);
   useEffect(() => () => stopSpeaking(), []);
+  // Looking through a finished review counts for today's plan (and XP).
+  useEffect(() => {
+    if (review && n > 0) noteReview(game.id);
+  }, [review, n, game.id]);
 
   const moments: KeyMoment[] = useMemo(() => (review ? pickKeyMoments(parsed, review, side, names) : []), [review, parsed, side, names]);
   const lesson = useMemo(

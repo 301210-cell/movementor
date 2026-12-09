@@ -29,6 +29,8 @@ export function PlayerBar(props: {
   advantage: number;
   toMove: boolean;
   thinking?: boolean;
+  /** The bot's latest chat line (shown beside the name on phones, where there is no chat panel). */
+  say?: string;
 }) {
   return (
     <div className={`player-bar ${props.toMove ? 'to-move' : ''}`}>
@@ -37,6 +39,7 @@ export function PlayerBar(props: {
         <div className="player-name">
           {props.name} {props.rating && <span className="player-rating">({props.rating})</span>}
           {props.thinking && <span className="thinking-dots" aria-label="thinking"><i /><i /><i /></span>}
+          {props.say && <span key={props.say} className="bar-say only-phone">{props.say}</span>}
         </div>
         <div className="captured">
           {props.captured.map((p, i) => (
@@ -74,6 +77,27 @@ export function MoveList({ plies, shown, onSelect }: { plies: PlyRecord[]; shown
   );
 }
 
+/** The moves in one scrolling line (phones): tap a move to look back at it. */
+export function MoveStrip({ plies, shown, onSelect }: { plies: PlyRecord[]; shown: number; onSelect: (ply: number) => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = box.current?.querySelector<HTMLElement>('.ms-move.current') ?? null;
+    if (el && box.current) box.current.scrollTo({ left: el.offsetLeft - box.current.clientWidth / 2 + el.clientWidth / 2, behavior: 'smooth' });
+    else box.current?.scrollTo({ left: box.current.scrollWidth });
+  }, [shown, plies.length]);
+  return (
+    <div className="move-strip" ref={box} aria-label="Moves">
+      {plies.length === 0 && <span className="muted small">Moves appear here</span>}
+      {plies.map((p, i) => (
+        <span key={i} className="ms-item">
+          {i % 2 === 0 && <span className="ms-no">{i / 2 + 1}.</span>}
+          <button className={`ms-move ${shown === i + 1 ? 'current' : ''}`} onClick={() => onSelect(i + 1)}>{p.san}</button>
+        </span>
+      ))}
+    </div>
+  );
+}
+
 export function PromotionPicker({ color, onPick, onCancel }: { color: Color; onPick: (p: PieceSymbol) => void; onCancel: () => void }) {
   return (
     <div className="promo-overlay" onClick={onCancel}>
@@ -92,9 +116,9 @@ export function PromotionPicker({ color, onPick, onCancel }: { color: Color; onP
   );
 }
 
-export function Modal({ children, onClose }: { children: ReactNode; onClose?: () => void }) {
+export function Modal({ children, onClose, className = '' }: { children: ReactNode; onClose?: () => void; className?: string }) {
   return (
-    <div className="modal-overlay" onClick={onClose}>
+    <div className={`modal-overlay ${className}`} onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()} role="dialog">
         {children}
       </div>

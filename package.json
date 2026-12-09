@@ -1,7 +1,7 @@
 {
   "name": "movementor",
   "private": true,
-  "version": "0.5.0",
+  "version": "0.6.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -14,6 +14,7 @@
     "postinstall": "node scripts/copy-engine.mjs"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.120.0",
     "chess.js": "^1.4.0",
     "chessground": "^9.2.1",
     "react": "^19.3.1",

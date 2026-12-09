@@ -9,10 +9,11 @@ const NAV = [
   { key: 'learn', label: 'Learn', icon: Icon.learn },
   { key: 'review', label: 'Review', icon: Icon.review },
   { key: 'stats', label: 'Stats', icon: Icon.stats, soon: false },
+  { key: 'profile', label: 'Profile', icon: Icon.user },
   { key: 'settings', label: 'Settings', icon: Icon.settings },
 ];
 
-// Phone bottom bar shows the five most used. Settings is the gear on the phone's Home screen.
+// Phone bottom bar shows the five most used. Stats, Profile and Settings are icons on the phone's Home screen.
 const MOBILE = ['', 'play', 'puzzles', 'learn', 'review'];
 
 export function Sidebar({ active }: { active: string }) {
@@ -29,7 +30,7 @@ export function Sidebar({ active }: { active: string }) {
             {n.soon && <span className="soon">Soon</span>}
           </button>
         ))}
-        <div className="sidebar-foot">Phase 5 · v0.5</div>
+        <div className="sidebar-foot">Phase 6 · v0.6</div>
       </nav>
       <nav className="bottom-nav" aria-label="Main">
         {NAV.filter((n) => MOBILE.includes(n.key)).map((n) => (

@@ -40,6 +40,8 @@ export default defineConfig({
         // so puzzles work offline too.
         globPatterns: ['**/*.{js,css,html,svg,png,woff2,wasm,json}'],
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
+        // Phase 6: shows the server's reminder notifications (Web Push) and opens the app on a tap.
+        importScripts: ['push-sw.js'],
       },
     }),
   ],
