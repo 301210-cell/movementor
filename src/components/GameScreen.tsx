@@ -14,6 +14,7 @@ import { nextBot, pickLine, type Bot } from '../bots/roster';
 import type { BotReply, BotRequest } from '../bots/botWorker';
 import { positionScore } from '../engine/engine';
 import { isUnlocked, getProgress, recordGame, useProgress } from '../store/progress';
+import { pauseWeakWork, runWeakPass } from '../weak/queue';
 import { HELP_LEVELS, levelForRating, type HelpLevel } from '../coach/judge';
 import { useCoach } from '../coach/useCoach';
 import { CoachBubble } from '../coach/Remy';
@@ -70,6 +71,9 @@ export function GameScreen({ mode, bot, userColor, onRematch, startFen = START_F
   const takebacks = useRef(0);
   // Keeps the latest plies for callbacks that outlive a render.
   const plyLog = useRef<PlyRecord[]>([]);
+  // Time taken over each of your moves (by ply), for the weak-spot engine's "too fast" check.
+  const times = useRef<(number | null)[]>([]);
+  const turnStart = useRef(performance.now());
 
   const say = useCallback((text: string, who: ChatLine['who'] = 'bot') => {
     setChat((c) => [...c.slice(-5), { who, text }]);
@@ -98,6 +102,17 @@ export function GameScreen({ mode, bot, userColor, onRematch, startFen = START_F
 
   useEffect(() => sounds.start(), []);
 
+  // Background weak-spot work waits while you play, so the coach gets the engine first.
+  useEffect(() => {
+    if (mode !== 'bot') return;
+    pauseWeakWork(true);
+    return () => pauseWeakWork(false);
+  }, [mode]);
+  // Your clock for the move starts when it becomes your turn.
+  useEffect(() => {
+    if (!result && chess.turn() === userColor) turnStart.current = performance.now();
+  }, [plies.length, result, chess, userColor]);
+
   // ----- finishing -----
   const finish = useCallback(
     (r: GameResult) => {
@@ -106,6 +121,7 @@ export function GameScreen({ mode, bot, userColor, onRematch, startFen = START_F
       setResult(r);
       setThinking(false);
       sounds.end();
+      pauseWeakWork(false);
       if (mode === 'bot' && bot) {
         const botColor = other(userColor);
         say(r.winner === null ? pickLine(bot.lines.draw) : r.winner === botColor ? pickLine(bot.lines.win) : pickLine(bot.lines.lose));
@@ -115,9 +131,11 @@ export function GameScreen({ mode, bot, userColor, onRematch, startFen = START_F
         const blackName = userColor === 'b' ? 'You' : bot.name;
         const pgn = buildPgn(plyLog.current, { white: whiteName, black: blackName, result: resultString(r), date: new Date(), fen: startFen });
         const { id, ratingBefore, ratingAfter } = recordGame(
-          { mode: practice ? 'practice' : 'bot', botId: bot.id, userColor, result: r, pgn, takebacks: takebacks.current },
+          { mode: practice ? 'practice' : 'bot', botId: bot.id, userColor, result: r, pgn, takebacks: takebacks.current, times: times.current.slice(0, plyLog.current.length) },
           bot,
         );
+        // Review it in the background for the weak-spot engine.
+        void runWeakPass(1);
         const unlockedNow = !practice && nb && nb.brain && !wasUnlocked && isUnlocked(getProgress(), nb) ? nb : undefined;
         setEnding({ before: ratingBefore, after: ratingAfter, unlocked: unlockedNow, gameId: id });
       } else {
@@ -141,6 +159,10 @@ export function GameScreen({ mode, bot, userColor, onRematch, startFen = START_F
         return;
       }
       const ply = toPly(move, chess);
+      times.current = [
+        ...times.current.slice(0, plyLog.current.length),
+        mode === 'bot' && move.color === userColor ? Math.round(performance.now() - turnStart.current) : null,
+      ];
       plyLog.current = [...plyLog.current, ply];
       setPlies(plyLog.current);
       setView(null);

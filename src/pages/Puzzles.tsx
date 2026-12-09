@@ -18,6 +18,9 @@ import {
 } from '../puzzles/logic';
 import { THEME_GROUPS, shownThemes, themeName } from '../puzzles/themes';
 import { useSolver, type SolverOptions } from '../puzzles/useSolver';
+import { LEAK_INFO, isTag, leaks, weakPuzzleThemes } from '../weak/skills';
+import { TAG_NAME } from '../weak/words';
+import { isDue } from '../weak/memory';
 
 const fmtClock = (s: number) => `${Math.floor(s / 60)}:${String(Math.max(0, Math.floor(s % 60))).padStart(2, '0')}`;
 const LOAD_ERROR = 'The puzzles could not be loaded. Connect to the internet once so the app can save them for offline use.';
@@ -29,6 +32,7 @@ export function PuzzlesHub() {
   const pz = p.puzzles;
   const daily = pz.daily[today()];
   const last = pz.history.length >= 2 ? pz.history[pz.history.length - 1].r - pz.history[pz.history.length - 2].r : null;
+  const memDue = p.weak.cards.filter((c) => isDue(c, Date.now())).length;
   return (
     <div className="page puzzles-hub">
       <h1>Puzzles</h1>
@@ -70,15 +74,16 @@ export function PuzzlesHub() {
             <span className="pc-text">Pick themes like forks or mate in 2, and a difficulty. Free hints, no rating.</span>
           </span>
         </button>
-        <div className="card puzzle-card pc-soon">
-          <span className="pc-icon"><Icon.lock /></span>
+        <button className="card puzzle-card pc-mistakes" onClick={() => go('/puzzles/mistakes')}>
+          <span className="pc-icon">🧠</span>
           <span className="pc-body">
             <span className="pc-title">My Mistakes</span>
-            <span className="pc-text">
-              Puzzles made from your own games. {p.mistakes.length ? `${p.mistakes.length} saved so far.` : ''} Arrives with the weak-spot engine in Phase 5.
-            </span>
+            <span className="pc-text">The positions from your own games where you went wrong. They come back until you get them right.</span>
           </span>
-        </div>
+          <span className="pc-stat">
+            {memDue > 0 ? <><span className="pc-big">{memDue}</span><span className="muted small">due</span></> : <span className="chip">{p.weak.cards.length ? 'Up to date' : 'Empty'}</span>}
+          </span>
+        </button>
       </div>
       <p className="muted small credit">Puzzles from the free Lichess puzzle database (public domain). Every solution was checked by Stockfish.</p>
     </div>
@@ -227,9 +232,12 @@ export function PuzzleRated() {
 
   useEffect(() => {
     let live = true;
-    const pz = getProgress().puzzles;
+    const p = getProgress();
+    const pz = p.puzzles;
     setChange(null);
-    pickPuzzle({ target: pz.rating.r, spread: 75, seen: new Set(pz.seen) })
+    // About 1 in 3 rated puzzles trains one of your weak spots (App Map section 9: "the puzzle mix").
+    const weak = Math.random() < 0.33 ? weakPuzzleThemes(leaks(p.weak.events, p.weak.habits, Date.now())) : [];
+    pickPuzzle({ target: pz.rating.r, spread: 75, seen: new Set(pz.seen), themes: weak })
       .then((p) => live && (p ? setPuzzle(p) : setError(LOAD_ERROR)))
       .catch(() => live && setError(LOAD_ERROR));
     return () => {
@@ -607,6 +615,71 @@ function CustomRun(props: { themes: string[]; min: number; max: number; failedOn
       head={<span className="muted small">{count.ok}/{count.total} first try</span>}
     >
       <SolveButtons s={s} hintLabel="Hint" allowRetry={false} onNext={() => setN((k) => k + 1)} />
+    </PuzzleScreen>
+  );
+}
+
+// ---------------------------------------------------------------- weak-spot practice (Phase 5)
+
+/** A few puzzles on one weak-spot theme, near your puzzle rating, then back where you came from. */
+export function PuzzleTheme({ tag, query }: { tag: string; query: URLSearchParams }) {
+  const total = Math.max(1, Math.min(10, Number(query.get('n') ?? 3)));
+  const back = query.get('back') ?? '/puzzles';
+  const info = isTag(tag) ? LEAK_INFO[tag] : undefined;
+  const themes = info?.puzzles ?? [];
+  const [puzzle, setPuzzle] = useState<Puzzle | null>(null);
+  const [error, setError] = useState('');
+  const [n, setN] = useState(0);
+  const [score, setScore] = useState({ ok: 0, done: 0 });
+
+  useEffect(() => {
+    if (!themes.length) return setError('There are no puzzles for that theme.');
+    if (n >= total) return;
+    let live = true;
+    const pz = getProgress().puzzles;
+    pickPuzzle({ target: pz.rating.r, spread: 150, themes, seen: new Set(pz.seen) })
+      .then((x) => live && (x ? setPuzzle(x) : setError(LOAD_ERROR)))
+      .catch(() => live && setError(LOAD_ERROR));
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [n, tag]);
+
+  const s = useSolver(n < total ? puzzle : null, {
+    wrong: 'takeback',
+    onResult: (solved, info2) => {
+      if (!puzzle) return;
+      const clean = solved && info2.wrong === 0 && info2.hints === 0;
+      recordPracticePuzzle(puzzle, clean);
+      setScore((x) => ({ ok: x.ok + (clean ? 1 : 0), done: x.done + 1 }));
+    },
+  });
+  const name = isTag(tag) ? TAG_NAME[tag] : tag;
+
+  if (n >= total) {
+    return (
+      <div className="page">
+        <h1>{name} practice done</h1>
+        <CoachBubble text={`You solved ${score.ok} of ${total} on the first try. ${score.ok === total ? 'Great work!' : 'These ideas come up again and again, so keep at it.'}`} mood={score.ok === total ? 'cheer' : 'happy'} />
+        <div className="row">
+          <button className="btn btn-primary" onClick={() => go(back)}>Back</button>
+          <button className="btn btn-ghost" onClick={() => { setScore({ ok: 0, done: 0 }); setN(0); }}>{total} more</button>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <PuzzleScreen
+      title={`${name} practice`}
+      puzzle={puzzle}
+      solver={s}
+      error={error}
+      reveal={s.phase === 'solved' || s.phase === 'failed'}
+      back={back}
+      head={<span className="muted small">{Math.min(score.done + 1, total)} of {total}</span>}
+    >
+      <SolveButtons s={s} hintLabel="Hint" allowRetry={false} nextLabel={n + 1 >= total ? 'Finish' : 'Next puzzle'} onNext={() => setN((k) => k + 1)} />
     </PuzzleScreen>
   );
 }

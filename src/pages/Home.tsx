@@ -10,11 +10,13 @@ import { Remy } from '../coach/Remy';
 import { BOTS } from '../bots/roster';
 import { InstallCard } from '../components/InstallCard';
 import { DAILY_HEARTS, today } from '../puzzles/logic';
+import { isDue } from '../weak/memory';
+import { LEAK_INFO, weeklyReport } from '../weak/skills';
 
 const COMING = [
-  ['Weak spots', 'Mistake Memory brings back your own mistakes until they stop, plus your stats.', 5],
   ['Streaks & sync', 'Google sign-in, streaks, XP, badges and phone reminders.', 6],
-  ['Full bot ladder', 'Human-like bots up to 1500, the opening trainer and endgame practice.', 7],
+  ['Full bot ladder', 'Human-like bots up to 1500, the opening trainer, endgame practice and Stage 1-4 lessons.', 7],
+  ['Polish', 'Bot strength testing, more sounds and animations, phone testing.', 8],
 ] as const;
 
 export function Home() {
@@ -29,12 +31,20 @@ export function Home() {
   const lastBot = last?.botId ? BOTS.find((b) => b.id === last.botId) : undefined;
   const lastAcc = last?.review && last.mode !== 'friend' ? last.review.accuracy[last.userColor] : null;
   const daily = p.puzzles.daily[today()];
+  const now = Date.now();
+  const top = weeklyReport(p.weak.events, p.weak.habits, p.weak.cards, now).top[0];
+  const leak = top ? LEAK_INFO[top.key] : null;
+  const memDue = p.weak.cards.filter((c) => isDue(c, now)).length;
+  const pending = p.weak.pendingLesson ? LEAK_INFO[p.weak.pendingLesson] : null;
   return (
     <div className="page">
       <header className="home-hero">
         <div className="home-top">
           <Wordmark />
-          <button className="icon-btn phone-only" onClick={() => go('/settings')} aria-label="Settings"><Icon.settings /></button>
+          <span className="row home-icons">
+            <button className="icon-btn phone-only" onClick={() => go('/stats')} aria-label="Stats"><Icon.stats /></button>
+            <button className="icon-btn phone-only" onClick={() => go('/settings')} aria-label="Settings"><Icon.settings /></button>
+          </span>
         </div>
         <p className="muted">Your coach for every move. Learn chess from zero and keep climbing.</p>
       </header>
@@ -72,6 +82,35 @@ export function Home() {
             <button className="btn btn-ghost" onClick={() => go('/play')}>All bots</button>
           </div>
         </section>
+
+        {(leak || memDue > 0) && (
+          <section className="card card-wide weak-card clickable" onClick={() => go('/stats')}>
+            <Remy mood="think" size={56} />
+            <div className="grow">
+              {leak ? (
+                <>
+                  <h2>Your #1 weak spot this week: {leak.name}</h2>
+                  <div className="muted">{leak.tip}</div>
+                </>
+              ) : (
+                <h2>Mistakes to review</h2>
+              )}
+              <div className="row weak-actions">
+                {memDue > 0 && (
+                  <button className="btn btn-primary btn-sm" onClick={(e) => { e.stopPropagation(); go('/puzzles/mistakes/review'); }}>
+                    Review {memDue} mistake{memDue === 1 ? '' : 's'}
+                  </button>
+                )}
+                {(pending ?? leak)?.lesson && (
+                  <button className={`btn ${memDue ? 'btn-ghost' : 'btn-primary'} btn-sm`} onClick={(e) => { e.stopPropagation(); go(`/learn/${(pending ?? leak)!.lesson}`); }}>
+                    1-min lesson: {(pending ?? leak)!.name}
+                  </button>
+                )}
+                <button className="btn btn-ghost btn-sm" onClick={(e) => { e.stopPropagation(); go('/stats'); }}>Full report</button>
+              </div>
+            </div>
+          </section>
+        )}
 
         <section className="card clickable daily-card" onClick={() => go('/puzzles/daily')}>
           <h2>📅 Daily Puzzle</h2>

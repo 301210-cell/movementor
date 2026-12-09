@@ -6,6 +6,9 @@ import { BOTS, type Bot } from '../bots/roster';
 import { updateRating, type Rating } from './glicko2';
 import { clearReviews } from '../review/store';
 import { PUZZLE_START, ratePuzzle, type RushMode } from '../puzzles/logic';
+import { answer, madeAgain, makeCard, sameMistake, trimCards, type MistakeCard, type NewCard } from '../weak/memory';
+import { LEAK_INFO, fixedThemes, isTag, tagsOfPuzzle, type LeakKey, type SkillEvent } from '../weak/skills';
+import type { GameHabits } from '../weak/habits';
 
 export interface Settings {
   sound: boolean;
@@ -53,6 +56,8 @@ export interface SavedGame {
   takebacks?: number;
   /** Set once Game Review has run (the full review is kept in the review store). */
   review?: ReviewSummary;
+  /** Milliseconds taken over each move, by ply (null for moves not timed). */
+  times?: (number | null)[];
 }
 
 export interface ReviewSummary {
@@ -79,6 +84,25 @@ export interface PuzzleProgress {
   themes: Record<string, { ok: number; fail: number }>;
 }
 
+/** The weak-spot engine (App Map section 9). */
+export interface WeakState {
+  cards: MistakeCard[];
+  /** Skill Map results, oldest first. */
+  events: SkillEvent[];
+  /** Habit checks, one per reviewed game, newest first. */
+  habits: GameHabits[];
+  /** Games already fed to the weak-spot engine. */
+  processed: string[];
+  /** Blunder Guard takebacks already turned into cards (mistake record ids). */
+  guardDone: string[];
+  /** Mini-lessons: when Remy last suggested each one, and how often the leak happened since. */
+  lessons: Record<string, { shown: number; since: number }>;
+  /** The leak whose mini-lesson Remy suggests next (null: none). */
+  pendingLesson: LeakKey | null;
+  /** Themes beaten in Mistake Memory, with the date. */
+  badges: Record<string, number>;
+}
+
 export interface BotRecord {
   w: number;
   l: number;
@@ -100,6 +124,7 @@ export interface Progress {
   knowsRules: boolean;
   mistakes: MistakeRecord[];
   puzzles: PuzzleProgress;
+  weak: WeakState;
 }
 
 const KEY = 'movementor.progress.v1';
@@ -131,7 +156,10 @@ const fresh = (): Progress => ({
   knowsRules: false,
   mistakes: [],
   puzzles: freshPuzzles(),
+  weak: freshWeak(),
 });
+
+const freshWeak = (): WeakState => ({ cards: [], events: [], habits: [], processed: [], guardDone: [], lessons: {}, pendingLesson: null, badges: {} });
 
 const freshPuzzles = (): PuzzleProgress => ({
   rating: { ...PUZZLE_START },
@@ -151,7 +179,7 @@ function load(): Progress {
     if (!raw) return fresh();
     const p = JSON.parse(raw) as Progress;
     const f = fresh();
-    return { ...f, ...p, settings: { ...f.settings, ...p.settings }, puzzles: { ...f.puzzles, ...p.puzzles } };
+    return { ...f, ...p, settings: { ...f.settings, ...p.settings }, puzzles: { ...f.puzzles, ...p.puzzles }, weak: { ...f.weak, ...p.weak } };
   } catch {
     return fresh();
   }
@@ -284,6 +312,14 @@ function puzzleSeen(pz: PuzzleProgress, id: string, ok: boolean, themes: readonl
   };
 }
 
+/** Puzzle results count on the Skill Map too. */
+function withPuzzleEvents(weak: WeakState, themes: readonly string[], ok: boolean): WeakState {
+  const tags = tagsOfPuzzle(themes);
+  if (!tags.length) return weak;
+  const t = Date.now();
+  return { ...weak, events: [...weak.events, ...tags.map((theme) => ({ t, theme, ok, src: 'puzzle' as const }))].slice(-EVENTS_KEEP) };
+}
+
 /** A rated puzzle's first result. Returns the puzzle rating before and after. */
 export function recordRatedPuzzle(puzzle: { id: string; rating: number; themes: readonly string[] }, solved: boolean) {
   const pz = state.puzzles;
@@ -292,6 +328,7 @@ export function recordRatedPuzzle(puzzle: { id: string; rating: number; themes: 
   const next = puzzleSeen(pz, puzzle.id, solved, puzzle.themes);
   commit({
     ...state,
+    weak: withPuzzleEvents(state.weak, puzzle.themes, solved),
     puzzles: {
       ...next,
       rating,
@@ -305,7 +342,7 @@ export function recordRatedPuzzle(puzzle: { id: string; rating: number; themes: 
 
 /** A puzzle finished outside rated mode (Daily, Rush, Custom): no rating change. */
 export function recordPracticePuzzle(puzzle: { id: string; themes: readonly string[] }, solved: boolean) {
-  commit({ ...state, puzzles: puzzleSeen(state.puzzles, puzzle.id, solved, puzzle.themes) });
+  commit({ ...state, weak: withPuzzleEvents(state.weak, puzzle.themes, solved), puzzles: puzzleSeen(state.puzzles, puzzle.id, solved, puzzle.themes) });
 }
 
 /** Fixes today's Daily Puzzle so it stays the same all day. */
@@ -327,3 +364,118 @@ export function recordRush(mode: RushMode, score: number): boolean {
   commit({ ...state, puzzles: { ...state.puzzles, rush: { runs: rush.runs + 1, best: { ...rush.best, [mode]: best ? score : rush.best[mode] } } } });
   return best;
 }
+
+// ---------------------------------------------------------------- weak spots (Phase 5)
+
+const EVENTS_KEEP = 3000;
+const CARDS_KEEP = 300;
+const HABITS_KEEP = 60;
+const PROCESSED_KEEP = 400;
+/** Remy suggests a mini-lesson again after the leak happens this many more times. */
+export const LESSON_AGAIN = 3;
+
+/** The leaks in this batch, for mini-lesson suggestions. */
+function leakHits(cards: NewCard[], habits: GameHabits[]): LeakKey[] {
+  const out: LeakKey[] = [];
+  for (const c of cards) if (c.theme) out.push(c.theme);
+  for (const h of habits) {
+    if (h.queenEarly) out.push('queenEarly');
+    if (h.pieceTwice > 0) out.push('pieceTwice');
+    if (h.lateCastle) out.push('lateCastle');
+    if (h.tooManyPawns) out.push('tooManyPawns');
+    if (h.fastErrors > 0) out.push('fastErrors');
+    if (h.conversionLost) out.push('conversionLost');
+    if (h.stalemateWhileWinning) out.push('stalemateWhileWinning');
+  }
+  return out;
+}
+
+/**
+ * Adds a reviewed game's results (or a Blunder Guard card with `gameId` null). A repeat of a
+ * mistake already on a card starts that card over instead of making a second one.
+ */
+export function addWeakResults(r: { gameId: string | null; guardIds?: string[]; cards: NewCard[]; events: SkillEvent[]; habits?: GameHabits }) {
+  const w = state.weak;
+  if (r.gameId && w.processed.includes(r.gameId)) return;
+  let cards = [...w.cards];
+  for (const nc of r.cards) {
+    const i = cards.findIndex((c) => sameMistake(c, nc));
+    if (i >= 0) cards[i] = madeAgain(cards[i], nc.created);
+    else cards.push(makeCard(nc, newId()));
+  }
+  cards = trimCards(cards, CARDS_KEEP);
+  const habits = r.habits ? [r.habits, ...w.habits.filter((h) => h.gameId !== r.habits!.gameId)].slice(0, HABITS_KEEP) : w.habits;
+  // Mini-lessons: the first time a leak shows up, and again once it keeps happening.
+  const lessons = { ...w.lessons };
+  let pendingLesson = w.pendingLesson;
+  for (const key of leakHits(r.cards, r.habits ? [r.habits] : [])) {
+    if (!LEAK_INFO[key].lesson) continue;
+    const l = lessons[key];
+    if (!l) {
+      lessons[key] = { shown: 0, since: 1 };
+      pendingLesson ??= key;
+    } else {
+      lessons[key] = { ...l, since: l.since + 1 };
+      if (l.since + 1 >= LESSON_AGAIN) pendingLesson ??= key;
+    }
+  }
+  commit({
+    ...state,
+    weak: {
+      ...w,
+      cards,
+      habits,
+      lessons,
+      pendingLesson,
+      events: [...w.events, ...r.events].sort((a, b) => a.t - b.t).slice(-EVENTS_KEEP),
+      processed: r.gameId ? [r.gameId, ...w.processed].slice(0, PROCESSED_KEEP) : w.processed,
+      guardDone: r.guardIds ? [...r.guardIds, ...w.guardDone].slice(0, 500) : w.guardDone,
+    },
+  });
+}
+
+/** Marks a game as done without results (too short, or no review possible). */
+export function skipWeakGame(gameId: string) {
+  if (state.weak.processed.includes(gameId)) return;
+  commit({ ...state, weak: { ...state.weak, processed: [gameId, ...state.weak.processed].slice(0, PROCESSED_KEEP) } });
+}
+
+export function skipGuardRecords(ids: string[]) {
+  commit({ ...state, weak: { ...state.weak, guardDone: [...ids, ...state.weak.guardDone].slice(0, 500) } });
+}
+
+/**
+ * A Mistake Memory answer. Only an answer to a due card moves its schedule; any answer counts on
+ * the Skill Map. Returns the themes newly beaten (for a badge).
+ */
+export function answerCard(id: string, ok: boolean, due: boolean): string[] {
+  const w = state.weak;
+  const card = w.cards.find((c) => c.id === id);
+  if (!card) return [];
+  const now = Date.now();
+  const cards = due ? w.cards.map((c) => (c.id === id ? answer(c, ok, now) : c)) : w.cards;
+  const events = card.theme ? [...w.events, { t: now, theme: card.theme, ok, src: 'drill' as const }].slice(-EVENTS_KEEP) : w.events;
+  const badges = { ...w.badges };
+  const fresh: string[] = [];
+  for (const t of fixedThemes(cards, events, now)) {
+    if (!badges[t]) {
+      badges[t] = now;
+      fresh.push(t);
+    }
+  }
+  commit({ ...state, weak: { ...w, cards, events, badges } });
+  return fresh;
+}
+
+/** Remy showed (or you finished) a leak's mini-lesson: the count starts again. */
+export function lessonShown(key: string) {
+  const w = state.weak;
+  commit({ ...state, weak: { ...w, lessons: { ...w.lessons, [key]: { shown: Date.now(), since: 0 } }, pendingLesson: w.pendingLesson === key ? null : w.pendingLesson } });
+}
+
+export function removeCard(id: string) {
+  commit({ ...state, weak: { ...state.weak, cards: state.weak.cards.filter((c) => c.id !== id) } });
+}
+
+export const isLeakKey = (k: string): k is LeakKey => k in LEAK_INFO;
+export { isTag };

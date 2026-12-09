@@ -14,13 +14,14 @@ import { BOTS, type Bot } from '../bots/roster';
 import { colorName, legalDests, materialInfo, REASON_TEXT, type Color, type PlyRecord } from '../chess/game';
 import { sounds } from '../chess/sounds';
 import { go } from '../router';
-import { setGameReview, setSetting, useProgress, type SavedGame, type Settings } from '../store/progress';
+import { setSetting, useProgress, type SavedGame, type Settings } from '../store/progress';
+import { reviewFor } from '../weak/queue';
 import {
-  analyseGame, isError, LABELS, LABEL_INFO, parseGame, REVIEW_DEPTH, sanOf, winPercent,
+  isError, LABELS, LABEL_INFO, parseGame, sanOf, winPercent,
   type GameReview, type ParsedGame, type ReviewPly,
 } from '../review/analysis';
 import { commentOn, explainReply, lessonFromGame, namesFor, pickKeyMoments, type KeyMoment } from '../review/moments';
-import { loadReview, saveReview } from '../review/store';
+import { loadReview } from '../review/store';
 import { EvalGraph, LabelBadge, ReviewMoveList, labelShape } from '../review/parts';
 import { lessonById } from '../lessons/stage0';
 
@@ -151,19 +152,17 @@ function ReviewScreen({ game, settings }: { game: SavedGame; settings: Settings 
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     if (review || n === 0) return;
-    const ac = new AbortController();
-    const depth = n > 80 ? REVIEW_DEPTH - 1 : REVIEW_DEPTH;
-    analyseGame(parsed, engine(), { depth, movetime: 1500, signal: ac.signal, onProgress: (d) => setDone(d) })
-      .then((r) => {
-        saveReview(game.id, r);
-        setGameReview(game.id, { accuracy: r.accuracy, counts: r.counts });
-        setReview(r);
-      })
-      .catch((e: Error) => {
-        if (e.name !== 'AbortError') setFailed(true);
-      });
-    return () => ac.abort();
-  }, [review, parsed, n, game.id]);
+    // Shared with the background weak-spot work: leaving this screen does not throw the work away.
+    let live = true;
+    const job = reviewFor(game, (d) => live && setDone(d));
+    job.promise
+      .then((r) => live && setReview(r))
+      .catch(() => live && setFailed(true));
+    return () => {
+      live = false;
+      job.stop();
+    };
+  }, [review, n, game]);
   useEffect(() => () => stopSpeaking(), []);
 
   const moments: KeyMoment[] = useMemo(() => (review ? pickKeyMoments(parsed, review, side, names) : []), [review, parsed, side, names]);

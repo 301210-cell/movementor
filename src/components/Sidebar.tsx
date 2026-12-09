@@ -8,7 +8,7 @@ const NAV = [
   { key: 'puzzles', label: 'Puzzles', icon: Icon.puzzle },
   { key: 'learn', label: 'Learn', icon: Icon.learn },
   { key: 'review', label: 'Review', icon: Icon.review },
-  { key: 'stats', label: 'Stats', icon: Icon.stats, soon: true },
+  { key: 'stats', label: 'Stats', icon: Icon.stats, soon: false },
   { key: 'settings', label: 'Settings', icon: Icon.settings },
 ];
 
@@ -29,7 +29,7 @@ export function Sidebar({ active }: { active: string }) {
             {n.soon && <span className="soon">Soon</span>}
           </button>
         ))}
-        <div className="sidebar-foot">Phase 4 · v0.4</div>
+        <div className="sidebar-foot">Phase 5 · v0.5</div>
       </nav>
       <nav className="bottom-nav" aria-label="Main">
         {NAV.filter((n) => MOBILE.includes(n.key)).map((n) => (

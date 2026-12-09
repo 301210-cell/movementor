@@ -11,8 +11,10 @@ import { sounds } from '../chess/sounds';
 import { needsPromotion } from '../chess/game';
 import { checkGoal, destsFor, lessonChess, starMove, starPiece, starTargets } from '../lessons/logic';
 import { STAGE0, STARTER_AFTER, lessonById } from '../lessons/stage0';
+import { miniById } from '../lessons/mini';
+import { LEAK_INFO, type LeakKey } from '../weak/skills';
 import type { Lesson, LessonShape, Step } from '../lessons/types';
-import { completeLesson, useProgress } from '../store/progress';
+import { completeLesson, lessonShown, useProgress } from '../store/progress';
 import { go } from '../router';
 
 const BRUSH: Record<LessonShape['color'], string> = { green: 'green', red: 'red', orange: 'yellow', blue: 'blue' };
@@ -31,7 +33,7 @@ export function toShapes(list: LessonShape[] = []): DrawShape[] {
 }
 
 export function LessonPage({ id }: { id: string }) {
-  const lesson = lessonById(id);
+  const lesson = lessonById(id) ?? miniById(id);
   if (!lesson) {
     return (
       <div className="page">
@@ -52,6 +54,8 @@ function LessonPlayer({ lesson }: { lesson: Lesson }) {
     if (index + 1 < lesson.steps.length) setIndex(index + 1);
     else {
       completeLesson(lesson.id);
+      // A finished mini-lesson counts as Remy's advice for every leak it covers.
+      for (const [key, info] of Object.entries(LEAK_INFO)) if (info.lesson === lesson.id) lessonShown(key as LeakKey);
       setFinished(true);
       sounds.fanfare();
       speak(lesson.finish);
@@ -255,7 +259,7 @@ function StepView({ lesson, index, step, onNext, onBack }: { lesson: Lesson; ind
     <div className="game lesson">
       <div className="board-col">
         <div className="lesson-top">
-          <span className="lesson-label">Lesson {lesson.num} · {lesson.title}</span>
+          <span className="lesson-label">{isMini(lesson) ? 'Mini-lesson' : `Lesson ${lesson.num}`} · {lesson.title}</span>
           <span className="muted small">{index + 1} / {lesson.steps.length}</span>
         </div>
         <div className="board-wrap">
@@ -295,7 +299,7 @@ function StepView({ lesson, index, step, onNext, onBack }: { lesson: Lesson; ind
 
       <aside className="side-panel lesson-panel">
         <div className="lesson-head">
-          <button className="icon-btn" onClick={() => go('/learn')} aria-label="Leave lesson" title="Leave lesson"><Icon.close /></button>
+          <button className="icon-btn" onClick={() => go(isMini(lesson) ? '/stats' : '/learn')} aria-label="Leave lesson" title="Leave lesson"><Icon.close /></button>
           <div className="progress-bar" role="progressbar" aria-valuenow={Math.round(progress)} aria-valuemin={0} aria-valuemax={100}>
             <div style={{ width: `${progress}%` }} />
           </div>
@@ -342,7 +346,10 @@ function StepView({ lesson, index, step, onNext, onBack }: { lesson: Lesson; ind
   );
 }
 
+const isMini = (l: Lesson) => l.id.startsWith('mini-');
+
 function LessonDone({ lesson, onReplay }: { lesson: Lesson; onReplay: () => void }) {
+  if (isMini(lesson)) return <MiniDone lesson={lesson} onReplay={onReplay} />;
   const next = STAGE0[lesson.num];
   return (
     <div className="page lesson-done">
@@ -361,6 +368,27 @@ function LessonDone({ lesson, onReplay }: { lesson: Lesson; onReplay: () => void
         {!next && <button className="btn btn-primary" onClick={() => go('/play')}>Play the bots</button>}
         <button className="btn btn-ghost" onClick={onReplay}><Icon.retry /> Replay</button>
         <button className="btn btn-ghost" onClick={() => go('/learn')}>All lessons</button>
+      </div>
+    </div>
+  );
+}
+
+/** End of a coach mini-lesson: practise the idea with puzzles, or go back to your weak spots. */
+function MiniDone({ lesson, onReplay }: { lesson: Lesson; onReplay: () => void }) {
+  const leak = Object.entries(LEAK_INFO).find(([, info]) => info.lesson === lesson.id && info.puzzles);
+  return (
+    <div className="page lesson-done">
+      <Remy mood="cheer" size={120} />
+      <h1>{lesson.title}: done!</h1>
+      <p className="lead">{lesson.finish}</p>
+      <div className="lesson-done-actions">
+        {leak && (
+          <button className="btn btn-primary" onClick={() => go(`/puzzles/theme/${leak[0]}?back=${encodeURIComponent('/stats')}`)}>
+            Practise it: 3 puzzles
+          </button>
+        )}
+        <button className={`btn ${leak ? 'btn-ghost' : 'btn-primary'}`} onClick={() => go('/stats')}>My weak spots</button>
+        <button className="btn btn-ghost" onClick={onReplay}><Icon.retry /> Replay</button>
       </div>
     </div>
   );
