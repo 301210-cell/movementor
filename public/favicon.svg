@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <title>MoveMentor app icon</title>
+  <!-- App tile: midnight navy -->
+  <rect x="0" y="0" width="512" height="512" rx="112" fill="#0f1a2b"/>
+  <!-- Coach speech bubble: mentor teal, tail bottom-left -->
+  <path d="M140 84 H372 A64 64 0 0 1 436 148 V312 A64 64 0 0 1 372 376 H214 L128 440 L148 376 H140 A64 64 0 0 1 76 312 V148 A64 64 0 0 1 140 84 Z" fill="#2ec4b6"/>
+  <!-- King silhouette inside the bubble -->
+  <g fill="#ffffff">
+    <!-- cross -->
+    <rect x="246" y="108" width="20" height="54" rx="4"/>
+    <rect x="228" y="122" width="56" height="20" rx="4"/>
+    <!-- head -->
+    <path d="M222 204 C218 176 236 160 256 160 C276 160 294 176 290 204 Z"/>
+    <!-- collar -->
+    <rect x="208" y="200" width="96" height="20" rx="8"/>
+    <!-- body -->
+    <path d="M226 220 H286 L306 300 H206 Z"/>
+    <!-- base -->
+    <rect x="190" y="298" width="132" height="28" rx="10"/>
+  </g>
+  <!-- Gold spark: the "good move" moment -->
+  <path d="M378 120 L386 140 L406 148 L386 156 L378 176 L370 156 L350 148 L370 140 Z" fill="#f4b942"/>
+</svg>

@@ -1,0 +1,69 @@
+/* MoveMentor board theme: slate-blue squares, our own pieces. */
+.mm-board.cg-wrap {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  border-radius: 6px;
+  overflow: hidden;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
+}
+
+cg-board {
+  background-color: var(--light-sq);
+  /* top-left square (a8 for White, h1 for Black) is light in both orientations */
+  background-image: repeating-conic-gradient(var(--dark-sq) 0 25%, var(--light-sq) 0 50%);
+  background-size: 25% 25%;
+}
+
+cg-board square.last-move { background-color: rgba(244, 185, 66, 0.5); }
+cg-board square.selected { background-color: rgba(46, 196, 182, 0.6); }
+cg-board square.move-dest {
+  background: radial-gradient(rgba(15, 26, 43, 0.32) 19%, rgba(0, 0, 0, 0) 20%);
+}
+cg-board square.oc.move-dest {
+  background: radial-gradient(transparent 0%, transparent 78%, rgba(15, 26, 43, 0.32) 80%);
+}
+cg-board square.move-dest:hover { background: rgba(46, 196, 182, 0.35); }
+cg-board square.check {
+  background: radial-gradient(ellipse at center, rgba(229, 83, 75, 1) 0%, rgba(229, 83, 75, 0.85) 30%, rgba(229, 83, 75, 0) 80%);
+}
+
+.cg-wrap coords { font-size: clamp(9px, 1.6vmin, 13px); font-weight: 700; font-family: inherit; opacity: 1; }
+.cg-wrap coords.ranks { left: 3px; top: 2px; }
+.cg-wrap coords.ranks coord { transform: none; }
+.cg-wrap coords.files { bottom: 1px; left: -3px; text-align: right; text-transform: lowercase; }
+/* Ranks sit on the left edge, files on the bottom edge: each label takes the opposite square colour. */
+.orientation-white .ranks :nth-child(odd),
+.orientation-white .files :nth-child(odd),
+.orientation-black .ranks :nth-child(even),
+.orientation-black .files :nth-child(even) { color: var(--light-sq); }
+.orientation-white .ranks :nth-child(even),
+.orientation-white .files :nth-child(even),
+.orientation-black .ranks :nth-child(odd),
+.orientation-black .files :nth-child(odd) { color: var(--dark-sq); }
+
+.cg-wrap piece.pawn.white { background-image: url('/pieces/wP.svg'); }
+.cg-wrap piece.knight.white { background-image: url('/pieces/wN.svg'); }
+.cg-wrap piece.bishop.white { background-image: url('/pieces/wB.svg'); }
+.cg-wrap piece.rook.white { background-image: url('/pieces/wR.svg'); }
+.cg-wrap piece.queen.white { background-image: url('/pieces/wQ.svg'); }
+.cg-wrap piece.king.white { background-image: url('/pieces/wK.svg'); }
+.cg-wrap piece.pawn.black { background-image: url('/pieces/bP.svg'); }
+.cg-wrap piece.knight.black { background-image: url('/pieces/bN.svg'); }
+.cg-wrap piece.bishop.black { background-image: url('/pieces/bB.svg'); }
+.cg-wrap piece.rook.black { background-image: url('/pieces/bR.svg'); }
+.cg-wrap piece.queen.black { background-image: url('/pieces/bQ.svg'); }
+.cg-wrap piece.king.black { background-image: url('/pieces/bK.svg'); }
+
+/* ---------- lesson and coach square marks (chessground highlight.custom) ---------- */
+cg-board square.mark { background-color: rgba(244, 185, 66, 0.55); }
+cg-board square.good { background-color: rgba(63, 185, 127, 0.7); }
+cg-board square.bad { background-color: rgba(229, 83, 75, 0.65); }
+cg-board square.dot { background: radial-gradient(rgba(244, 185, 66, 0.95) 20%, rgba(0, 0, 0, 0) 22%); }
+cg-board square.star {
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2.6l2.8 6 6.5.7-4.9 4.4 1.4 6.4L12 16.8 6.2 20.1l1.4-6.4L2.7 9.3l6.5-.7z' fill='%23f4b942' stroke='%23a8730f' stroke-width='1.2' stroke-linejoin='round'/%3E%3C/svg%3E") center / 62% no-repeat;
+  animation: mm-star 1.6s ease-in-out infinite;
+}
+cg-board square.target { box-shadow: inset 0 0 0 4px rgba(229, 83, 75, 0.85); border-radius: 50%; }
+cg-board square.hint { box-shadow: inset 0 0 0 5px rgba(63, 185, 127, 0.95); background-color: rgba(63, 185, 127, 0.25); }
+@keyframes mm-star { 50% { background-size: 70%; } }
+@media (prefers-reduced-motion: reduce) { cg-board square.star { animation: none; } }

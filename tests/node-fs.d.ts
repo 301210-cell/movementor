@@ -1,0 +1,5 @@
+// The two Node file functions the puzzle tests use (the project has no @types/node).
+declare module 'node:fs' {
+  export function existsSync(path: string | URL): boolean;
+  export function readFileSync(path: string | URL, encoding: 'utf8'): string;
+}
