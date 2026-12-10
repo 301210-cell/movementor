@@ -4,6 +4,7 @@ import { Modal } from '../components/GameParts';
 import { resetProgress, setSetting, useProgress, type Settings as S } from '../store/progress';
 import { HELP_LEVELS, levelForRating } from '../coach/judge';
 import { speak, voiceAvailable } from '../coach/voice';
+import { VoicePicker } from '../coach/VoicePicker';
 import { AccountCard } from '../sync/AccountCard';
 import { ReminderCard } from '../sync/ReminderCard';
 
@@ -64,6 +65,7 @@ export function Settings() {
             aria-label="Voice speed"
           />
         </div>
+        {voiceAvailable() && <VoicePicker />}
         <div className="setting-row">
           <span>
             <b>Help in bot games</b>

@@ -791,3 +791,17 @@ cg-board piece, .captured img { -webkit-touch-callout: none; }
   .puzzle-screen .board-col { width: calc(100dvh - 56px); }
   .side-panel { flex: 1; width: auto; min-width: 260px; max-height: calc(100dvh - 16px); overflow-y: auto; }
 }
+
+/* Settings > Coach Remy: voice picker */
+.voice-picker { border-top: 1px solid var(--line); }
+.voice-picker > .setting-row { border-top: 0; }
+.voice-picker .seg { padding: 0; flex: none; }
+.voice-picker.is-off .voice-list { opacity: 0.75; }
+.voice-head { padding: 4px 0 8px; }
+.voice-list { display: flex; flex-direction: column; gap: 6px; max-height: 320px; overflow-y: auto; padding-right: 2px; margin-bottom: 8px; }
+.voice-row { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; background: var(--panel-2); border: 1px solid var(--line); color: var(--text); border-radius: 10px; padding: 10px 12px; font: inherit; cursor: pointer; }
+.voice-row.on { border-color: var(--teal); background: rgba(46, 196, 182, 0.12); }
+.voice-row:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.voice-dot { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--muted); flex: none; }
+.voice-row.on .voice-dot { border-color: var(--teal); background: radial-gradient(circle, var(--teal) 45%, transparent 50%); }
+.voice-play { color: var(--muted); font-size: 12px; flex: none; }

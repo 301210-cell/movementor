@@ -20,8 +20,12 @@ export interface Settings {
   autoFlip: boolean;
   /** Remy reads his lines aloud (device speech). */
   coachVoice: boolean;
-  /** Speech speed, 0.7-1.3. */
+  /** Speech speed, 0.7-1.4. */
   voiceRate: number;
+  /** Chosen device voice (its voiceURI); '' picks the best one automatically. */
+  voiceName: string;
+  /** Voice tone (speech pitch), see VOICE_TONES. */
+  voicePitch: number;
   /** Coach help in bot games: 'auto' follows your rating (App Map section 7), or a fixed level 0-4. */
   helpLevel: 'auto' | 0 | 1 | 2 | 3 | 4;
   /** Game Review arrows: Remy's threat arrows, the engine's best move, both, or none. */
@@ -173,6 +177,8 @@ const fresh = (): Progress => ({
     autoFlip: false,
     coachVoice: true,
     voiceRate: 1,
+    voiceName: '',
+    voicePitch: 1.05,
     helpLevel: 'auto',
     reviewArrows: 'both',
     remindOn: false,

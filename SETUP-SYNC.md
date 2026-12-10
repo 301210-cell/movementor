@@ -63,13 +63,16 @@ already trained.
      Paste `supabase/functions/remind/index.ts` and turn off **Verify JWT**.
    - CLI: run `npx supabase login` yourself, then
      `npx supabase functions deploy remind --no-verify-jwt --project-ref PROJECT_REF`.
-3. **Set the function's secrets.** Open **Edge Functions**, then **Secrets**:
+3. **Set the function's secrets.** Open **Edge Functions**, then **Secrets**.
+   The Name box accepts several `NAME=value` lines at once, so you can paste them all and press **Save**.
    - `VAPID_PUBLIC_KEY`: the public key from step 1
    - `VAPID_PRIVATE_KEY`: the private key from step 1
    - `VAPID_SUBJECT`: `https://301210-cell.github.io/movementor/`
    - `CRON_SECRET`: any long random text
+   If Claude made the keys, they are in `.env.reminder-secrets.local`. That file is git-ignored.
 4. **Schedule it.** Open `supabase/cron.sql` and replace `PROJECT_REF` and `CRON_SECRET`.
    Run it in the SQL Editor. It calls the function every 15 minutes.
+   If Claude made the keys, `.env.reminder-cron.local.sql` is already filled in. Paste all of it and press **Run**.
 5. **Turn it on.** After the redeploy, sign in on your phone. Open **Settings**, then **Reminders**,
    and switch them on.
    - **iPhone:** add MoveMentor to the Home Screen first (Share, then Add to Home Screen), then open it from there.
