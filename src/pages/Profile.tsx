@@ -1,5 +1,5 @@
 // Profile (App Map section 13): level and XP, the streak with its weekly freeze, the last
-// two weeks, badges, and the account card for Google sign-in and sync.
+// two weeks, badges, and the account card for GitHub sign-in and sync.
 import { useProgress } from '../store/progress';
 import { addDays, bestStreak, dayCounts, dayKey, freezeLeft, levelOf, streakOf, totalXp, XP } from '../habit/habit';
 import { BADGES } from '../habit/badges';

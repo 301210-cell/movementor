@@ -31,7 +31,7 @@ function keyBytes(b64: string): Uint8Array<ArrayBuffer> {
 export async function enablePush(): Promise<string | null> {
   if (!pushConfigured) return 'Reminders need the online setup first.';
   const user = getSync().user;
-  if (!user) return 'Sign in with Google first: the reminders come from your account.';
+  if (!user) return 'Sign in with GitHub first: the reminders come from your account.';
   if (pushSupport() === 'ios-install') return 'On iPhone, add MoveMentor to your Home Screen first (Share, then Add to Home Screen), then open it from there.';
   if (pushSupport() !== 'ok') return 'This browser cannot show notifications.';
   const perm = await Notification.requestPermission();

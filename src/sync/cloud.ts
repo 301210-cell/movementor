@@ -1,4 +1,4 @@
-// Google sign-in and sync through Supabase (App Map section 14). Offline first: the app always
+// GitHub sign-in and sync through Supabase (App Map section 14). Offline first: the app always
 // saves on this device; when you are signed in and online, it merges with the online copy
 // (src/sync/merge.ts) and uploads. Switched off until VITE_SUPABASE_URL and a public key
 // (VITE_SUPABASE_PUBLISHABLE_KEY, sb_publishable_..., or the legacy VITE_SUPABASE_ANON_KEY) are set
@@ -63,7 +63,7 @@ export function supabase(): Promise<SupabaseClient> {
 const userOf = (s: Session | null): SyncUser | null => {
   if (!s) return null;
   const meta = s.user.user_metadata ?? {};
-  return { id: s.user.id, name: (meta.full_name as string) || (meta.name as string) || 'Signed in', avatar: meta.avatar_url as string | undefined };
+  return { id: s.user.id, name: (meta.full_name as string) || (meta.name as string) || (meta.user_name as string) || 'Signed in', avatar: meta.avatar_url as string | undefined };
 };
 
 let started = false;
@@ -77,7 +77,7 @@ export async function initSync() {
   try {
     const sb = await supabase();
     const { data } = await sb.auth.getSession();
-    // Back from Google: the code was swapped for a session, so tidy the address bar.
+    // Back from GitHub: the code was swapped for a session, so tidy the address bar.
     if (/[?&]code=/.test(location.search)) history.replaceState(null, '', location.pathname + location.hash);
     set({ user: userOf(data.session) });
     sb.auth.onAuthStateChange((event, session) => {
@@ -157,7 +157,7 @@ export function reminderInfo(p: Progress) {
 
 export async function signIn() {
   const sb = await supabase();
-  const { error } = await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + location.pathname } });
+  const { error } = await sb.auth.signInWithOAuth({ provider: 'github', options: { redirectTo: location.origin + location.pathname } });
   if (error) set({ status: 'error', error: error.message });
 }
 

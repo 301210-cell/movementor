@@ -24,9 +24,9 @@ export function ReminderCard() {
   };
 
   const note = !pushConfigured
-    ? 'Reminders come from the online server, so they switch on together with Google sign-in.'
+    ? 'Reminders come from the online server, so they switch on together with GitHub sign-in.'
     : !sync.user
-      ? 'Sign in with Google (Profile) to get reminders: they come from your account.'
+      ? 'Sign in with GitHub (Profile) to get reminders: they come from your account.'
       : support === 'ios-install'
         ? 'iPhone: add MoveMentor to your Home Screen first (Share, then Add to Home Screen) and open it from there. Needs iOS 16.4 or newer.'
         : support === 'unsupported'

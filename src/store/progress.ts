@@ -1,5 +1,5 @@
 // Saved progress: rating, bot results, games and settings. Stored on this device first (it works
-// offline); after Google sign-in, src/sync copies it to the online database and merges devices.
+// offline); after GitHub sign-in, src/sync copies it to the online database and merges devices.
 import { useSyncExternalStore } from 'react';
 import type { Color, GameResult } from '../chess/game';
 import { BOTS, type Bot } from '../bots/roster';

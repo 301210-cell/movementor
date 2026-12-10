@@ -1,6 +1,6 @@
-# Switching on Google sign-in, sync and reminders
+# Switching on GitHub sign-in, sync and reminders
 
-MoveMentor always saves on the device and works offline. Google sign-in, sync between devices
+MoveMentor always saves on the device and works offline. GitHub sign-in, sync between devices
 and phone reminders need a free online database (Supabase). The code is already in the app
 (`src/sync/`, `supabase/`). It stays switched off until the steps below are done.
 
@@ -14,22 +14,18 @@ You create the accounts yourself. Claude cannot create accounts or type password
    Save the database password somewhere safe. The app does not need it.
 2. **Make the tables.** In the project, open **SQL Editor**, then **New query**.
    Paste all of `supabase/schema.sql` and press **Run**. It should say "Success. No rows returned".
-3. **Copy the callback address.** Open **Authentication**, then **Sign In / Providers**, then **Google**.
+3. **Copy the callback address.** Open **Authentication**, then **Sign In / Providers**, then **GitHub**.
    Copy the **Callback URL**. It looks like `https://PROJECT_REF.supabase.co/auth/v1/callback`.
    Leave this page open.
-4. **Make a Google sign-in client.** Go to console.cloud.google.com and create a project named MoveMentor.
-   Then search the top bar for **Google Auth Platform** and open it.
-   1. Press **Get started**. Name the app MoveMentor, pick your email, choose **External**, and finish.
-   2. **Audience:** press **Publish app**. Basic sign-in needs no Google review.
-      Or leave it in testing and add your own Gmail under **Test users**.
-   3. **Data Access:** press **Add or remove scopes**. Tick `openid`, `.../auth/userinfo.email` and
-      `.../auth/userinfo.profile`, then **Update** and **Save**.
-   4. **Clients:** press **Create client** and choose **Web application**.
-      - Under **Authorized JavaScript origins**, add `https://301210-cell.github.io` and `http://localhost:5174`.
-      - Under **Authorized redirect URIs**, add the Callback URL from step 3.
-   5. Press **Create**. Copy the **Client ID** and **Client secret** right away.
-      Google may not show the secret again, so download the JSON too.
-5. **Turn on Google in Supabase.** Back on the page from step 3, switch Google on.
+4. **Make a GitHub sign-in app.** On github.com open **Settings**, then **Developer settings**,
+   then **OAuth Apps**, then **New OAuth App** (or go to github.com/settings/applications/new).
+   - **Application name:** MoveMentor
+   - **Homepage URL:** `https://301210-cell.github.io/movementor/`
+   - **Authorization callback URL:** the Callback URL from step 3
+
+   Press **Register application**. Copy the **Client ID**. Press **Generate a new client secret** and
+   copy it right away: GitHub shows it only once.
+5. **Turn on GitHub in Supabase.** Back on the page from step 3, switch GitHub on.
    Paste the Client ID and Client secret, then press **Save**.
 6. **Allow the app's address.** Open **Authentication**, then **URL Configuration**.
    - Set **Site URL** to `https://301210-cell.github.io/movementor/`.
@@ -40,7 +36,7 @@ You create the accounts yourself. Claude cannot create accounts or type password
    - the **Publishable key** (`sb_publishable_...`). An older project may show an **anon public** key instead. That works too.
 
    Both are public by design: the row-level security from step 2 protects your data.
-   Never share the **Secret key** (`sb_secret_...`), the **service_role** key, the Google Client secret,
+   Never share the **Secret key** (`sb_secret_...`), the **service_role** key, the GitHub Client secret,
    or the database password.
    Claude puts the two values in `.env.production.local`, which git does not track, then rebuilds and redeploys:
 
@@ -49,7 +45,7 @@ You create the accounts yourself. Claude cannot create accounts or type password
    VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
    ```
 
-After the redeploy, **Profile** shows **Sign in with Google**. Your games, ratings, Mistake Cards,
+After the redeploy, **Profile** shows **Sign in with GitHub**. Your games, ratings, Mistake Cards,
 streak, XP, badges and settings then sync. The app syncs about 20 seconds after a change, when it
 closes, and when you come back online. Each device keeps working offline.
 

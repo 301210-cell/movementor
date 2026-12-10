@@ -637,8 +637,8 @@ h3 { margin: 0; }
 .account-card .row { margin-top: 10px; }
 .account-row { display: flex; align-items: center; gap: 12px; }
 .account-pic { width: 44px; height: 44px; border-radius: 50%; object-fit: cover; background: var(--panel-2); display: grid; place-items: center; font-weight: 800; }
-.btn-google { background: #fff; color: #1f2937; font-weight: 700; display: inline-flex; align-items: center; gap: 10px; }
-.g-mark { font-weight: 900; color: #4285f4; font-size: 18px; }
+.btn-github { background: #fff; color: #1f2937; font-weight: 700; display: inline-flex; align-items: center; gap: 10px; }
+.gh-mark { color: #1f2937; flex: none; }
 .bad { color: #f3a29d; }
 input[type='time'] { background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; font: inherit; color-scheme: dark; }
 
